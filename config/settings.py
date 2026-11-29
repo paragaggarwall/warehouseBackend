@@ -17,12 +17,13 @@ def env_list(name, default=""):
 SQLITE_PATH = os.environ.get("SQLITE_PATH", "")
 # An explicit SQLITE_PATH wins, so a local evaluation never touches a hosted database.
 DATABASE_URL = "" if SQLITE_PATH else os.environ.get("DATABASE_URL", "")
-# Render sets RENDER=true. A DATABASE_URL also means this is not a throwaway local run.
-IS_HOSTED = bool(DATABASE_URL) or "RENDER" in os.environ
+# Vercel sets VERCEL=1. A DATABASE_URL also means this is not a throwaway local run.
+ON_VERCEL = "VERCEL" in os.environ
+IS_HOSTED = bool(DATABASE_URL) or ON_VERCEL
 
-if "RENDER" in os.environ and not DATABASE_URL:
-    # Render's disk is wiped on every restart, so SQLite there would silently lose data.
-    raise ImproperlyConfigured("Set DATABASE_URL on Render.")
+if ON_VERCEL and not DATABASE_URL:
+    # Vercel does not keep local files, so SQLite there would silently lose data.
+    raise ImproperlyConfigured("Set DATABASE_URL on Vercel.")
 
 DEBUG = os.environ.get("DJANGO_DEBUG", "").lower() in ("1", "true", "yes")
 
@@ -33,8 +34,8 @@ if not SECRET_KEY:
     SECRET_KEY = "local-only-insecure-key"
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost")
-if os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
-    ALLOWED_HOSTS.append(os.environ["RENDER_EXTERNAL_HOSTNAME"])
+if os.environ.get("VERCEL_PROJECT_PRODUCTION_URL"):
+    ALLOWED_HOSTS.append(os.environ["VERCEL_PROJECT_PRODUCTION_URL"])
 
 INSTALLED_APPS = [
     "django.contrib.auth",
@@ -59,7 +60,13 @@ WSGI_APPLICATION = "config.wsgi.application"
 
 if DATABASE_URL:
     DATABASES = {
-        "default": dj_database_url.parse(DATABASE_URL, conn_max_age=60, conn_health_checks=True)
+        "default": dj_database_url.parse(
+            DATABASE_URL,
+            conn_max_age=60,
+            conn_health_checks=True,
+            # Required by transaction-mode connection poolers such as Neon's.
+            disable_server_side_cursors=True,
+        )
     }
 else:
     DATABASES = {
