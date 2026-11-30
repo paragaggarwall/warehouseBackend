@@ -2,6 +2,12 @@
 
 Django REST Framework API for the warehouse management application.
 
+- Frontend and project overview:
+  [warehouseFrontend](https://github.com/paragaggarwall/warehouseFrontend), which also
+  holds [DESIGN.md](https://github.com/paragaggarwall/warehouseFrontend/blob/main/DESIGN.md)
+  and [AI_USAGE.md](https://github.com/paragaggarwall/warehouseFrontend/blob/main/AI_USAGE.md)
+- Hosted API: <https://warehouseapi.paragaggarwall.com>
+
 A 5x5 warehouse (columns A-E, rows 1-5). A1 is the transfer point; the other 24
 locations hold one pallet each.
 
@@ -24,6 +30,9 @@ python manage.py seed_demo
 python manage.py runserver 127.0.0.1:8000 --noreload
 ```
 
+On Windows PowerShell, set each variable with `$env:NAME="value"` instead of loading
+`.env`.
+
 Check it: `curl http://127.0.0.1:8000/health/`
 
 `migrate` creates the 24 storage locations and one shuttle. `seed_demo` creates or
@@ -38,13 +47,14 @@ existing pallets. Neither command deletes data.
 | `EVAL_{ADMIN,AUDITOR,TECHNICIAN}_USERNAME` / `_PASSWORD` | none | Demo accounts for `seed_demo` |
 | `SQLITE_PATH` | `db.sqlite3` | SQLite file. Takes priority over `DATABASE_URL` |
 | `DATABASE_URL` | none | Postgres URL for hosting |
+| `DATABASE_URL_UNPOOLED` | `DATABASE_URL` | Optional direct connection for hosted migrations |
 | `DJANGO_SECRET_KEY` | insecure local value | Required when hosted |
 | `DJANGO_DEBUG` | off | `true` shows error detail |
 | `DJANGO_ALLOWED_HOSTS` | `127.0.0.1,localhost` | Accepted host names |
 | `CORS_ALLOWED_ORIGINS` | Vite on port 5173 (none when hosted) | UI origins |
 | `LOGIN_RATE_LIMIT` | `30/min` | Login attempts per username |
 
-"Hosted" means `DATABASE_URL` is in use or the app runs on Render.
+"Hosted" means `DATABASE_URL` is in use or the app runs on Vercel.
 
 ## Endpoints
 
@@ -149,7 +159,35 @@ saved automatically.
 python manage.py test
 ```
 
+Recorded result, 30 November 2026, Ubuntu 24.04, Python 3.12.3, SQLite, commit
+`507498f`: 55 tests passed. The browser tests are in the frontend repository.
+
+## Deployment
+
+The hosted API runs on Vercel in the Singapore region, with managed PostgreSQL.
+
+1. Create a PostgreSQL database.
+2. Import this repository into Vercel. It detects Django.
+3. Add these Production environment variables, then deploy:
+
+| Name | Value |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string |
+| `DATABASE_URL_UNPOOLED` | Only if `DATABASE_URL` goes through a connection pooler: the direct string |
+| `DJANGO_SECRET_KEY` | A long random value |
+| `CORS_ALLOWED_ORIGINS` | The hosted UI origin, for example `https://ui.example.com` |
+| `DJANGO_ALLOWED_HOSTS` | Custom API domains; the Vercel production domain is added automatically |
+| `EVAL_*` (six) | Demo usernames and passwords |
+
+`vercel.json` sets the region and runs `migrate` and `seed_demo` on every build. A
+redeploy therefore restores the three demo accounts and their passwords, and leaves
+existing pallets unchanged. Environment variable changes apply after a redeploy.
+
 ## Local and hosted differences
 
 - Local runs use SQLite, which allows one writer at a time. Hosted runs use Postgres.
-- Login rate-limit counts are held in memory, per server process.
+- Login rate-limit counts are held in memory, per server process. On Vercel each
+  function instance counts separately and counts are lost when an instance stops, so
+  the limit is only approximate there.
+- The first request after a quiet period can be slower while the function and the
+  database start.
