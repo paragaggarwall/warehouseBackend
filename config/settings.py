@@ -99,7 +99,7 @@ CORS_ALLOWED_ORIGINS = [
     origin.rstrip("/")
     for origin in env_list(
         "CORS_ALLOWED_ORIGINS",
-        "" if IS_HOSTED else "http://localhost:5173,http://127.0.0.1:5173",
+        "" if IS_HOSTED else "http://localhost:5173,http://127.0.0.1:5173,http://127.0.0.1:5173,https://warehouseui.paragaggarwall.com/",
     )
 ]
 
